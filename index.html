@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Recommender Lab — Content-Based vs Collaborative Filtering</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#FFFFFF;
+    --panel:#FFFFFF;
+    --ink:#1C222B;
+    --sub:#5B6472;
+    --line:#DEE2E7;
+    --cb:#0F7A6C;       /* content-based: teal */
+    --cb-soft:#E4F3EF;
+    --cb-deep:#0B5D53;
+    --cf:#5B4B9A;        /* collaborative: indigo */
+    --cf-soft:#ECE8F7;
+    --cf-deep:#42356F;
+    --amber:#B8862E;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:'Inter',sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:960px;margin:0 auto;padding:28px 20px 60px;}
+  h1{
+    font-family:'Space Grotesk',sans-serif;
+    font-size:26px;
+    font-weight:700;
+    letter-spacing:-0.01em;
+    margin:0 0 6px;
+  }
+  .lede{color:var(--sub);font-size:14.5px;line-height:1.55;max-width:640px;margin:0 0 22px;}
+  code, .mono{font-family:'JetBrains Mono',monospace;}
+
+  .tabs{display:flex;gap:8px;margin-bottom:20px;border-bottom:1px solid var(--line);}
+  .tab{
+    appearance:none;border:none;background:none;cursor:pointer;
+    font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:14.5px;
+    padding:10px 4px 12px;margin-right:22px;color:var(--sub);
+    border-bottom:2.5px solid transparent;transition:color .15s, border-color .15s;
+  }
+  .tab .n{
+    display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:8px;
+    background:var(--sub);
+  }
+  .tab[data-active="true"][data-mode="cb"]{color:var(--cb-deep);border-color:var(--cb);}
+  .tab[data-active="true"][data-mode="cb"] .n{background:var(--cb);}
+  .tab[data-active="true"][data-mode="cf"]{color:var(--cf-deep);border-color:var(--cf);}
+  .tab[data-active="true"][data-mode="cf"] .n{background:var(--cf);}
+
+  .panel{display:none;}
+  .panel[data-show="true"]{display:block;}
+
+  .card{
+    background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    padding:20px 22px;margin-bottom:16px;
+    box-shadow:0 1px 3px rgba(28,34,43,0.05), 0 1px 2px rgba(28,34,43,0.04);
+  }
+  .card h2{font-family:'Space Grotesk',sans-serif;font-size:15px;margin:0 0 4px;}
+  .card .hint{color:var(--sub);font-size:13px;margin:0 0 14px;line-height:1.5;}
+
+  select{
+    font-family:'Inter',sans-serif;font-size:14px;font-weight:500;
+    padding:9px 12px;border-radius:8px;border:1.5px solid var(--line);
+    background:#fff;color:var(--ink);cursor:pointer;min-width:200px;
+  }
+  [data-mode="cb"] select:focus{outline:2px solid var(--cb);outline-offset:1px;}
+  [data-mode="cf"] select:focus{outline:2px solid var(--cf);outline-offset:1px;}
+
+  .chip{
+    display:inline-flex;align-items:center;gap:6px;
+    font-size:12.5px;font-weight:600;padding:5px 10px;border-radius:999px;
+    margin:2px 4px 2px 0;
+  }
+  .chip.on{background:var(--cb);color:#fff;}
+  .chip.off{background:#EEF0F3;color:var(--sub);}
+  .chip.on.cf{background:var(--cf);}
+
+  .genre-row{display:flex;flex-wrap:wrap;margin:8px 0 4px;}
+
+  .vec-row{display:flex;gap:8px;margin:14px 0 4px;flex-wrap:wrap;}
+  .vec-box{
+    display:flex;flex-direction:column;align-items:center;gap:6px;
+    min-width:64px;
+  }
+  .vec-box .val{
+    width:100%;height:44px;border-radius:8px;
+    display:flex;align-items:center;justify-content:center;
+    font-family:'JetBrains Mono',monospace;font-weight:700;font-size:17px;
+    background:#EEF0F3;color:#B7BDC6;border:1.5px solid var(--line);
+  }
+  .vec-box .val.hi{background:var(--cb);color:#fff;border-color:var(--cb);}
+  .vec-box .lbl{font-size:10.5px;color:var(--sub);text-align:center;font-weight:600;letter-spacing:.01em;}
+  .vec-caption{font-size:12px;color:var(--sub);margin:2px 0 0;font-family:'JetBrains Mono',monospace;}
+
+  table.matrix{border-collapse:collapse;width:100%;font-size:12.5px;margin-top:6px;}
+  table.matrix th, table.matrix td{
+    border:1px solid var(--line);padding:7px 6px;text-align:center;
+  }
+  table.matrix th{background:#FAFAFB;font-weight:600;color:var(--sub);font-size:11px;}
+  table.matrix td.movie-name{text-align:left;font-weight:600;font-size:12.5px;}
+  table.matrix td.on{background:var(--cb-soft);color:var(--cb-deep);font-weight:700;}
+  table.matrix td.off{color:#C7CCD3;}
+  table.matrix tr.seed td{background:var(--cb);color:#fff;}
+  table.matrix tr.seed td.on{background:var(--cb);color:#fff;}
+  table.matrix tr.seed td.off{color:#BFE9E1;}
+
+  .barrow{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid #F0F1F4;}
+  .barrow:last-child{border-bottom:none;}
+  .barrow .label{width:150px;flex-shrink:0;font-size:13.5px;font-weight:600;}
+  .barrow .track{flex:1;height:9px;background:#EEF0F3;border-radius:6px;overflow:hidden;}
+  .barrow .fill{height:100%;border-radius:6px;transition:width .5s ease;}
+  .barrow.cb .fill{background:linear-gradient(90deg, var(--cb), #2FA894);}
+  .barrow.cf .fill{background:linear-gradient(90deg, var(--cf), #8676C4);}
+  .barrow .score{width:52px;text-align:right;font-family:'JetBrains Mono',monospace;font-size:12.5px;color:var(--sub);flex-shrink:0;}
+
+  .reco-list{list-style:none;margin:0;padding:0;}
+  .reco-list li{
+    display:flex;justify-content:space-between;align-items:center;
+    padding:11px 14px;border-radius:9px;margin-bottom:7px;font-size:14px;
+  }
+  [data-mode="cb"] .reco-list li{background:var(--cb-soft);}
+  [data-mode="cf"] .reco-list li{background:var(--cf-soft);}
+  .reco-list .why{font-size:12px;color:var(--sub);font-weight:400;display:block;margin-top:2px;}
+  .reco-list .title{font-weight:700;}
+  .reco-list .val{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:13px;}
+  [data-mode="cb"] .reco-list .val{color:var(--cb-deep);}
+  [data-mode="cf"] .reco-list .val{color:var(--cf-deep);}
+  .rank{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:700;
+    margin-right:10px;color:#fff;flex-shrink:0;
+  }
+  [data-mode="cb"] .rank{background:var(--cb);}
+  [data-mode="cf"] .rank{background:var(--cf);}
+
+  details{margin-top:10px;}
+  summary{
+    cursor:pointer;font-size:13px;font-weight:600;color:var(--sub);
+    list-style:none;display:flex;align-items:center;gap:6px;
+  }
+  summary::-webkit-details-marker{display:none;}
+  summary:before{content:"▸";font-size:11px;transition:transform .15s;}
+  details[open] summary:before{transform:rotate(90deg);}
+  .math{
+    margin-top:10px;padding:14px 16px;background:#FAFAFB;border:1px dashed var(--line);
+    border-radius:9px;font-family:'JetBrains Mono',monospace;font-size:12.5px;
+    line-height:1.85;color:#333;overflow-x:auto;
+  }
+  .math .step{color:var(--sub);}
+  .math .res{font-weight:700;}
+  [data-mode="cb"] .math .res{color:var(--cb-deep);}
+  [data-mode="cf"] .math .res{color:var(--cf-deep);}
+
+  table.data{border-collapse:collapse;width:100%;font-size:12.5px;}
+  table.data th, table.data td{
+    border:1px solid var(--line);padding:6px 8px;text-align:center;
+  }
+  table.data th{background:#FAFAFB;font-weight:600;color:var(--sub);font-size:11.5px;}
+  table.data td.self{font-weight:700;}
+  table.data td.blank{color:#C7CCD3;}
+
+  .foot-note{font-size:12px;color:var(--sub);margin-top:22px;line-height:1.6;border-top:1px solid var(--line);padding-top:14px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Recommender Lab</h1>
+  <p class="lede">A working miniature of two recommendation strategies, run over the same small movie dataset — 10 films, 6 viewers. Pick an anchor on each tab and watch the math produce the ranking.</p>
+
+  <div class="tabs">
+    <button class="tab" data-mode="cb" data-active="true" onclick="setMode('cb')"><span class="n"></span>Content-Based Filtering</button>
+    <button class="tab" data-mode="cf" data-active="false" onclick="setMode('cf')"><span class="n"></span>Collaborative Filtering</button>
+  </div>
+
+  <!-- CONTENT-BASED PANEL -->
+  <div class="panel" data-mode="cb" data-show="true">
+    <div class="card">
+      <h2>1 · Pick a movie you liked</h2>
+      <p class="hint">Content-based filtering looks only at the <em>item's own attributes</em> — here, its genre tags — and never looks at what anyone else watched.</p>
+      <select id="cbMovieSelect" onchange="renderCB()"></select>
+      <div class="genre-row" id="cbSeedGenres" style="margin-top:14px;"></div>
+    </div>
+
+    <div class="card">
+      <h2>2 · This movie as a 5-dimensional vector</h2>
+      <p class="hint">Every one of the 5 genres is its own axis. A movie's "position" is just 5 numbers — one per axis, 1 if it has that genre, 0 if it doesn't. This is what gets compared, not the title or the poster.</p>
+      <div class="vec-row" id="cbVectorBoxes"></div>
+      <p class="vec-caption" id="cbVectorCaption"></p>
+      <details>
+        <summary>Show all 10 movies as vectors (same 5 axes)</summary>
+        <div style="margin-top:10px;overflow-x:auto;">
+          <table class="matrix" id="cbMatrixTable"></table>
+        </div>
+      </details>
+    </div>
+
+    <div class="card">
+      <h2>3 · Cosine similarity to every other movie</h2>
+      <p class="hint">Similarity = the cosine of the angle between two of these 5-D vectors — 1.0 means identical genre mix, 0 means no overlap.</p>
+      <div id="cbBars"></div>
+      <details id="cbMathBox">
+        <summary>Show the math for the top match</summary>
+        <div class="math" id="cbMath"></div>
+      </details>
+    </div>
+
+    <div class="card">
+      <h2>4 · Recommended for you</h2>
+      <ul class="reco-list" id="cbReco"></ul>
+    </div>
+  </div>
+
+  <!-- COLLABORATIVE PANEL -->
+  <div class="panel" data-mode="cf" data-show="false">
+    <div class="card">
+      <h2>1 · Pick a viewer</h2>
+      <p class="hint">Collaborative filtering ignores genres entirely. It only looks at the <em>ratings matrix</em> — who rated what — and finds people whose taste overlaps with the target viewer.</p>
+      <select id="cfUserSelect" onchange="renderCF()"></select>
+      <div style="margin-top:14px;overflow-x:auto;">
+        <table class="data" id="cfSeedTable"></table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>2 · Who rates like this viewer?</h2>
+      <p class="hint">Every viewer is a vector of ratings across all 10 movies (unrated = 0). Similarity again uses cosine — viewers who rated the same films similarly score high, even with no genre information at all.</p>
+      <div id="cfBars"></div>
+      <p class="hint" style="margin:16px 0 6px;"><strong>Every viewer's ratings, side by side</strong> — the target viewer's row is highlighted so you can scan for overlapping numbers yourself.</p>
+      <div style="overflow-x:auto;">
+        <table class="data" id="cfAllTable"></table>
+      </div>
+      <details id="cfMathBox">
+        <summary>Show the math for the most similar viewer</summary>
+        <div class="math" id="cfMath"></div>
+      </details>
+    </div>
+
+    <div class="card">
+      <h2>3 · Predicted ratings for unseen movies</h2>
+      <p class="hint">For each movie the target viewer hasn't rated, predict a score as the similarity-weighted average of ratings from viewers who <em>have</em> rated it.</p>
+      <div id="cfPredTable"></div>
+    </div>
+
+    <div class="card">
+      <h2>4 · Recommended for you</h2>
+      <ul class="reco-list" id="cfReco"></ul>
+    </div>
+  </div>
+
+  <p class="foot-note">Dataset is illustrative, sized to keep every computation visible end-to-end. Content-based similarity uses raw cosine similarity over one-hot genre vectors. Collaborative similarity uses raw cosine similarity over sparse rating vectors (unrated = 0) — a simplified, teaching-oriented variant of user-based CF; production systems typically mean-center ratings and handle sparsity more carefully.</p>
+</div>
+
+<script>
+const GENRES = ["Action","Comedy","Drama","Sci-Fi","Romance"];
+const MOVIES = [
+  {id:1, title:"Inception",      g:[1,0,0,1,0]},
+  {id:2, title:"The Matrix",     g:[1,0,0,1,0]},
+  {id:3, title:"Titanic",        g:[0,0,1,0,1]},
+  {id:4, title:"The Notebook",   g:[0,0,1,0,1]},
+  {id:5, title:"Superbad",       g:[0,1,0,0,0]},
+  {id:6, title:"The Hangover",   g:[0,1,0,0,0]},
+  {id:7, title:"Interstellar",   g:[0,0,1,1,0]},
+  {id:8, title:"La La Land",     g:[0,1,1,0,1]},
+  {id:9, title:"Die Hard",       g:[1,0,0,0,0]},
+  {id:10,title:"Mean Girls",     g:[0,1,0,0,0]},
+];
+
+// null = not rated
+const USERS = [
+  {name:"Alex",   r:{1:5,2:4,3:2,7:5,9:3}},
+  {name:"Bianca", r:{3:5,4:4,8:4,10:2}},
+  {name:"Carlos", r:{5:5,6:4,10:5,8:3}},
+  {name:"Diana",  r:{1:4,2:5,9:4,7:4}},
+  {name:"Ethan",  r:{3:4,4:5,8:5,5:2}},
+  {name:"Farah",  r:{6:5,10:4,5:5,9:2}},
+];
+
+function dot(a,b){return a.reduce((s,v,i)=>s+v*b[i],0);}
+function mag(a){return Math.sqrt(a.reduce((s,v)=>s+v*v,0));}
+function cosine(a,b){
+  const m1=mag(a), m2=mag(b);
+  if(m1===0||m2===0) return 0;
+  return dot(a,b)/(m1*m2);
+}
+function fmt(n,d=3){return n.toFixed(d);}
+
+function movieById(id){return MOVIES.find(m=>m.id===id);}
+function userVector(user){return MOVIES.map(m=> user.r[m.id] ?? 0);}
+
+function setMode(mode){
+  document.querySelectorAll('.tab').forEach(t=>t.setAttribute('data-active', t.dataset.mode===mode ? 'true':'false'));
+  document.querySelectorAll('.panel').forEach(p=>p.setAttribute('data-show', p.dataset.mode===mode ? 'true':'false'));
+}
+
+// ---------- Content-Based ----------
+function initCB(){
+  const sel = document.getElementById('cbMovieSelect');
+  sel.innerHTML = MOVIES.map(m=>`<option value="${m.id}">${m.title}</option>`).join('');
+  sel.value = 1;
+  renderCB();
+}
+
+function renderCB(){
+  const seedId = parseInt(document.getElementById('cbMovieSelect').value);
+  const seed = movieById(seedId);
+
+  document.getElementById('cbSeedGenres').innerHTML = GENRES.map((g,i)=>
+    `<span class="chip ${seed.g[i]? 'on':'off'}">${g}</span>`
+  ).join('');
+
+  document.getElementById('cbVectorBoxes').innerHTML = GENRES.map((g,i)=>`
+    <div class="vec-box">
+      <div class="val ${seed.g[i]? 'hi':''}">${seed.g[i]}</div>
+      <div class="lbl">${g}</div>
+    </div>`).join('');
+  document.getElementById('cbVectorCaption').textContent =
+    `${seed.title}  →  [${seed.g.join(', ')}]  (5 dimensions)`;
+
+  document.getElementById('cbMatrixTable').innerHTML =
+    `<tr><th>Movie</th>${GENRES.map(g=>`<th>${g}</th>`).join('')}</tr>` +
+    MOVIES.map(m=>`
+      <tr class="${m.id===seed.id? 'seed':''}">
+        <td class="movie-name">${m.title}</td>
+        ${m.g.map(v=>`<td class="${v? 'on':'off'}">${v}</td>`).join('')}
+      </tr>`).join('');
+
+  const sims = MOVIES.filter(m=>m.id!==seed.id).map(m=>({
+    movie:m, sim: cosine(seed.g, m.g)
+  })).sort((a,b)=>b.sim-a.sim);
+
+  const maxSim = Math.max(...sims.map(s=>s.sim), 0.001);
+  document.getElementById('cbBars').innerHTML = sims.map(s=>`
+    <div class="barrow cb">
+      <div class="label">${s.movie.title}</div>
+      <div class="track"><div class="fill" style="width:${(s.sim/maxSim*100).toFixed(1)}%"></div></div>
+      <div class="score">${fmt(s.sim,2)}</div>
+    </div>`).join('');
+
+  const top = sims[0];
+  const d = dot(seed.g, top.movie.g);
+  const m1 = mag(seed.g), m2 = mag(top.movie.g);
+  document.getElementById('cbMath').innerHTML =
+`<span class="step">seed  = ${seed.title.padEnd(14)} → [${seed.g.join(', ')}]</span>
+<span class="step">candidate = ${top.movie.title.padEnd(10)} → [${top.movie.g.join(', ')}]</span>
+
+dot product   = ${seed.g.map((v,i)=>`${v}×${top.movie.g[i]}`).join(' + ')} = <span class="res">${d}</span>
+|seed|        = √(${seed.g.map(v=>v+'²').join('+')}) = ${fmt(m1,3)}
+|candidate|   = √(${top.movie.g.map(v=>v+'²').join('+')}) = ${fmt(m2,3)}
+
+cosine similarity = ${d} / (${fmt(m1,3)} × ${fmt(m2,3)}) = <span class="res">${fmt(top.sim,3)}</span>`;
+
+  const top3 = sims.slice(0,3);
+  document.getElementById('cbReco').innerHTML = top3.map((s,i)=>{
+    const sharedGenres = GENRES.filter((g,gi)=>seed.g[gi] && s.movie.g[gi]);
+    return `<li>
+      <span><span class="rank">${i+1}</span><span class="title">${s.movie.title}</span>
+      <span class="why">shares: ${sharedGenres.length? sharedGenres.join(', ') : '—'}</span></span>
+      <span class="val">${fmt(s.sim,2)}</span>
+    </li>`;
+  }).join('');
+}
+
+// ---------- Collaborative ----------
+function initCF(){
+  const sel = document.getElementById('cfUserSelect');
+  sel.innerHTML = USERS.map(u=>`<option value="${u.name}">${u.name}</option>`).join('');
+  sel.value = USERS[0].name;
+  renderCF();
+}
+
+function renderCF(){
+  const name = document.getElementById('cfUserSelect').value;
+  const user = USERS.find(u=>u.name===name);
+  const vec = userVector(user);
+
+  // seed ratings table
+  let rows = `<tr><th>Viewer</th>${MOVIES.map(m=>`<th>${m.title}</th>`).join('')}</tr>`;
+  rows += `<tr><td class="self">${user.name}</td>${MOVIES.map(m=>{
+    const v = user.r[m.id];
+    return `<td class="${v?'':'blank'}">${v ?? '—'}</td>`;
+  }).join('')}</tr>`;
+  document.getElementById('cfSeedTable').innerHTML = rows;
+
+  const sims = USERS.filter(u=>u.name!==user.name).map(u=>({
+    user:u, sim: cosine(vec, userVector(u))
+  })).sort((a,b)=>b.sim-a.sim);
+
+  const maxSim = Math.max(...sims.map(s=>s.sim), 0.001);
+  document.getElementById('cfBars').innerHTML = sims.map(s=>`
+    <div class="barrow cf">
+      <div class="label">${s.user.name}</div>
+      <div class="track"><div class="fill" style="width:${(s.sim/maxSim*100).toFixed(1)}%"></div></div>
+      <div class="score">${fmt(s.sim,2)}</div>
+    </div>`).join('');
+
+  // full ratings matrix for every viewer, target row highlighted, ranked by similarity
+  const simByName = Object.fromEntries(sims.map(s=>[s.user.name, s.sim]));
+  const orderedOthers = sims.map(s=>s.user);
+  document.getElementById('cfAllTable').innerHTML =
+    `<tr><th>Viewer</th>${MOVIES.map(m=>`<th>${m.title}</th>`).join('')}<th>Similarity</th></tr>` +
+    `<tr class="highlight-row" style="background:var(--cf-soft);"><td class="self">${user.name} (target)</td>${
+      MOVIES.map(m=>{const v=user.r[m.id]; return `<td class="${v?'':'blank'}">${v ?? '—'}</td>`;}).join('')
+    }<td class="self">—</td></tr>` +
+    orderedOthers.map(u=>`
+      <tr>
+        <td class="self">${u.name}</td>
+        ${MOVIES.map(m=>{const v=u.r[m.id]; return `<td class="${v?'':'blank'}">${v ?? '—'}</td>`;}).join('')}
+        <td class="self">${fmt(simByName[u.name],2)}</td>
+      </tr>`).join('');
+
+  const top = sims[0];
+  const vTop = userVector(top.user);
+  const d = dot(vec, vTop);
+  const m1 = mag(vec), m2 = mag(vTop);
+  const overlapMovies = MOVIES.filter(m=> (user.r[m.id]??0) && (top.user.r[m.id]??0));
+  document.getElementById('cfMath').innerHTML =
+`<span class="step">${user.name.padEnd(8)} → [${vec.join(', ')}]</span>
+<span class="step">${top.user.name.padEnd(8)} → [${vTop.join(', ')}]</span>
+
+shared rated titles: ${overlapMovies.length? overlapMovies.map(m=>m.title).join(', ') : '(none — similarity driven by non-overlap being 0)'}
+dot product   = ${d}
+|${user.name}|  = ${fmt(m1,3)}
+|${top.user.name}| = ${fmt(m2,3)}
+
+cosine similarity = ${d} / (${fmt(m1,3)} × ${fmt(m2,3)}) = <span class="res">${fmt(top.sim,3)}</span>`;
+
+  // predicted ratings for unrated movies
+  const unrated = MOVIES.filter(m=> !(m.id in user.r));
+  const preds = unrated.map(m=>{
+    let num=0, den=0;
+    sims.forEach(s=>{
+      const r = s.user.r[m.id];
+      if(r!==undefined && s.sim>0){ num += s.sim*r; den += s.sim; }
+    });
+    return {movie:m, pred: den>0 ? num/den : null, den};
+  }).filter(p=>p.pred!==null).sort((a,b)=>b.pred-a.pred);
+
+  document.getElementById('cfPredTable').innerHTML = `
+    <div id="cfBars2">${preds.map(p=>`
+      <div class="barrow cf">
+        <div class="label">${p.movie.title}</div>
+        <div class="track"><div class="fill" style="width:${(p.pred/5*100).toFixed(1)}%"></div></div>
+        <div class="score">${fmt(p.pred,2)}</div>
+      </div>`).join('') || '<p class="hint">No unrated movies have any similarity-weighted signal.</p>'}
+    </div>`;
+
+  const top3 = preds.slice(0,3);
+  document.getElementById('cfReco').innerHTML = top3.map((p,i)=>{
+    const supporters = sims.filter(s=> s.user.r[p.movie.id]!==undefined && s.sim>0)
+      .sort((a,b)=>b.sim-a.sim).map(s=>s.user.name);
+    return `<li>
+      <span><span class="rank">${i+1}</span><span class="title">${p.movie.title}</span>
+      <span class="why">predicted from: ${supporters.join(', ')}</span></span>
+      <span class="val">${fmt(p.pred,2)}</span>
+    </li>`;
+  }).join('') || '<li>No recommendation possible — no overlap signal.</li>';
+}
+
+initCB();
+initCF();
+</script>
+</body>
+</html>
